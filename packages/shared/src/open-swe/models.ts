@@ -92,6 +92,20 @@ export const MODEL_OPTIONS = [
     label: "Gemini 2.5 Flash",
     value: "google-genai:gemini-2.5-flash",
   },
+  // Azure OpenAI - user enters their deployment name in settings
+  {
+    label: "Azure OpenAI (Custom Deployment)",
+    value: "azure-openai:azure-deployment",
+  },
+  // Azure AI Foundry (Anthropic) - Claude models via Azure
+  {
+    label: "Claude Sonnet 4.5 (Azure AI Foundry)",
+    value: "azure-anthropic:claude-sonnet-4-5-20250514",
+  },
+  {
+    label: "Claude Sonnet 4 (Azure AI Foundry)",
+    value: "azure-anthropic:claude-sonnet-4-20250514",
+  },
 ];
 
 export const MODEL_OPTIONS_NO_THINKING = MODEL_OPTIONS.filter(

@@ -21,6 +21,8 @@ interface ApiKey {
   description?: string;
   value: string;
   isVisible: boolean;
+  isEndpoint?: boolean;
+  placeholder?: string;
   lastUsed?: string;
 }
 
@@ -43,6 +45,28 @@ const API_KEY_DEFINITIONS = {
     { id: "anthropicApiKey", name: "Anthropic" },
     { id: "openaiApiKey", name: "OpenAI" },
     { id: "googleApiKey", name: "Google Gen AI" },
+    // Azure OpenAI
+    { id: "azureOpenaiApiKey", name: "Azure OpenAI API Key" },
+    {
+      id: "azureOpenaiEndpoint",
+      name: "Azure OpenAI Endpoint",
+      isEndpoint: true,
+      placeholder: "https://your-resource.openai.azure.com",
+    },
+    {
+      id: "azureOpenaiDeploymentName",
+      name: "Azure OpenAI Deployment Name",
+      isEndpoint: true,
+      placeholder: "gpt-4o",
+    },
+    // Azure AI Foundry (Claude)
+    { id: "azureAnthropicApiKey", name: "Azure AI Foundry API Key" },
+    {
+      id: "azureAnthropicEndpoint",
+      name: "Azure AI Foundry Endpoint",
+      isEndpoint: true,
+      placeholder: "https://your-resource.services.ai.azure.com/models",
+    },
   ],
   // infrastructure: [
   //   {
@@ -177,7 +201,7 @@ export function APIKeysTab() {
                         htmlFor={`${apiKey.id}-key`}
                         className="text-sm font-medium"
                       >
-                        API Key
+                        {apiKey.isEndpoint ? apiKey.name : "API Key"}
                       </Label>
                       {apiKey.description && (
                         <p className="text-muted-foreground text-xs">
@@ -187,27 +211,38 @@ export function APIKeysTab() {
                       <div className="mt-1 flex items-center gap-2">
                         <Input
                           id={`${apiKey.id}-key`}
-                          type={apiKey.isVisible ? "text" : "password"}
+                          type={
+                            apiKey.isEndpoint
+                              ? "text"
+                              : apiKey.isVisible
+                                ? "text"
+                                : "password"
+                          }
                           value={apiKey.value}
                           onChange={(e) =>
                             updateApiKey(apiKey.id, e.target.value)
                           }
-                          placeholder={`Enter your ${apiKey.name} API key`}
+                          placeholder={
+                            apiKey.placeholder ||
+                            `Enter your ${apiKey.name}${apiKey.isEndpoint ? "" : " API key"}`
+                          }
                           className="font-mono text-sm"
                           autoFocus={shouldAutofocus(apiKey.id, !!apiKey.value)}
                         />
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => toggleKeyVisibility(apiKey.id)}
-                          className="px-2"
-                        >
-                          {apiKey.isVisible ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </Button>
+                        {!apiKey.isEndpoint && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleKeyVisibility(apiKey.id)}
+                            className="px-2"
+                          >
+                            {apiKey.isVisible ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </Button>
+                        )}
                         {apiKey.value && (
                           <Button
                             variant="ghost"

@@ -47,6 +47,8 @@ export const PROVIDER_FALLBACK_ORDER = [
   "openai",
   "anthropic",
   "google-genai",
+  "azure-openai",
+  "azure-anthropic",
 ] as const;
 export type Provider = (typeof PROVIDER_FALLBACK_ORDER)[number];
 
@@ -82,9 +84,37 @@ const providerToApiKey = (
       return apiKeys.anthropicApiKey;
     case "google-genai":
       return apiKeys.googleApiKey;
+    case "azure-openai":
+      return apiKeys.azureOpenaiApiKey;
+    case "azure-anthropic":
+      return apiKeys.azureAnthropicApiKey;
     default:
       throw new Error(`Unknown provider: ${providerName}`);
   }
+};
+
+const providerToEndpoint = (
+  providerName: string,
+  apiKeys: Record<string, string>,
+): string | undefined => {
+  switch (providerName) {
+    case "azure-openai":
+      return apiKeys.azureOpenaiEndpoint;
+    case "azure-anthropic":
+      return apiKeys.azureAnthropicEndpoint;
+    default:
+      return undefined;
+  }
+};
+
+const getAzureDeploymentName = (
+  providerName: string,
+  apiKeys: Record<string, string>,
+): string | undefined => {
+  if (providerName === "azure-openai") {
+    return apiKeys.azureOpenaiDeploymentName;
+  }
+  return undefined;
 };
 
 export class ModelManager {
@@ -151,6 +181,30 @@ export class ModelManager {
     return apiKey;
   }
 
+  private getUserEndpoint(
+    graphConfig: GraphConfig,
+    provider: Provider,
+  ): string | null {
+    const apiKeys = graphConfig.configurable?.apiKeys;
+    if (!apiKeys) return null;
+
+    const endpointKey = providerToEndpoint(provider, apiKeys);
+    if (!endpointKey) return null;
+
+    // Endpoints don't need decryption - they're not secrets
+    return endpointKey;
+  }
+
+  private getAzureDeploymentName(
+    graphConfig: GraphConfig,
+    provider: Provider,
+  ): string | null {
+    const apiKeys = graphConfig.configurable?.apiKeys;
+    if (!apiKeys) return null;
+
+    return getAzureDeploymentName(provider, apiKeys) || null;
+  }
+
   /**
    * Initialize the model instance
    */
@@ -177,17 +231,26 @@ export class ModelManager {
     }
 
     const apiKey = this.getUserApiKey(graphConfig, provider);
+    const endpoint = this.getUserEndpoint(graphConfig, provider);
+    const deploymentName = this.getAzureDeploymentName(graphConfig, provider);
 
-    const modelOptions: InitChatModelArgs = {
+    let modelOptions: InitChatModelArgs = {
       modelProvider: provider,
       max_retries: MAX_RETRIES,
       ...(apiKey ? { apiKey } : {}),
-      ...(thinkingModel && provider === "anthropic"
-        ? {
-            thinking: { budget_tokens: thinkingBudgetTokens, type: "enabled" },
-            maxTokens: thinkingMaxTokens,
-          }
-        : modelName.includes("gpt-5")
+    };
+
+    // Azure OpenAI specific config
+    if (provider === "azure-openai") {
+      const azureDeployment = deploymentName || modelName;
+      modelOptions = {
+        ...modelOptions,
+        modelProvider: "azure_openai",
+        azureOpenAIApiKey: apiKey,
+        azureOpenAIApiDeploymentName: azureDeployment,
+        azureOpenAIApiVersion: "2024-08-01-preview",
+        ...(endpoint ? { azureOpenAIEndpoint: endpoint } : {}),
+        ...(modelName.includes("gpt-5")
           ? {
               max_completion_tokens: finalMaxTokens,
               temperature: 1,
@@ -196,14 +259,62 @@ export class ModelManager {
               maxTokens: finalMaxTokens,
               temperature: thinkingModel ? undefined : temperature,
             }),
-    };
+      };
+    }
+    // Azure Anthropic (AI Foundry) specific config
+    else if (provider === "azure-anthropic" && endpoint) {
+      modelOptions = {
+        ...modelOptions,
+        modelProvider: "anthropic",
+        clientOptions: {
+          baseURL: endpoint,
+        },
+        ...(thinkingModel
+          ? {
+              thinking: {
+                budget_tokens: thinkingBudgetTokens,
+                type: "enabled",
+              },
+              maxTokens: thinkingMaxTokens,
+            }
+          : {
+              maxTokens: finalMaxTokens,
+              temperature: temperature,
+            }),
+      };
+    }
+    // Standard provider config
+    else {
+      modelOptions = {
+        ...modelOptions,
+        ...(thinkingModel && provider === "anthropic"
+          ? {
+              thinking: {
+                budget_tokens: thinkingBudgetTokens,
+                type: "enabled",
+              },
+              maxTokens: thinkingMaxTokens,
+            }
+          : modelName.includes("gpt-5")
+            ? {
+                max_completion_tokens: finalMaxTokens,
+                temperature: 1,
+              }
+            : {
+                maxTokens: finalMaxTokens,
+                temperature: thinkingModel ? undefined : temperature,
+              }),
+      };
+    }
 
     logger.debug("Initializing model", {
       provider,
       modelName,
     });
 
-    return await initChatModel(modelName, modelOptions);
+    const actualModelName =
+      provider === "azure-openai" ? deploymentName || modelName : modelName;
+    return await initChatModel(actualModelName, modelOptions);
   }
 
   public getModelConfigs(
@@ -398,6 +509,20 @@ export class ModelManager {
         [LLMTask.REVIEWER]: "gpt-5-codex",
         [LLMTask.ROUTER]: "gpt-5-nano",
         [LLMTask.SUMMARIZER]: "gpt-5-mini",
+      },
+      "azure-openai": {
+        [LLMTask.PLANNER]: "gpt-4o",
+        [LLMTask.PROGRAMMER]: "gpt-4o",
+        [LLMTask.REVIEWER]: "gpt-4o",
+        [LLMTask.ROUTER]: "gpt-4o-mini",
+        [LLMTask.SUMMARIZER]: "gpt-4o-mini",
+      },
+      "azure-anthropic": {
+        [LLMTask.PLANNER]: "claude-sonnet-4-5",
+        [LLMTask.PROGRAMMER]: "claude-sonnet-4-5",
+        [LLMTask.REVIEWER]: "claude-sonnet-4-5",
+        [LLMTask.ROUTER]: "claude-sonnet-4-5",
+        [LLMTask.SUMMARIZER]: "claude-sonnet-4-5",
       },
     };
 

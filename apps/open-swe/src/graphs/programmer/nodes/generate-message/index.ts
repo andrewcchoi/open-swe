@@ -284,11 +284,15 @@ async function createToolsAndPrompt(
       anthropic: anthropicModelTools,
       openai: nonAnthropicModelTools,
       "google-genai": nonAnthropicModelTools,
+      "azure-openai": nonAnthropicModelTools,
+      "azure-anthropic": anthropicModelTools,
     },
     providerMessages: {
       anthropic: anthropicMessages,
       openai: nonAnthropicMessages,
       "google-genai": nonAnthropicMessages,
+      "azure-openai": nonAnthropicMessages,
+      "azure-anthropic": anthropicMessages,
     },
   };
 }

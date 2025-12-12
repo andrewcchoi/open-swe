@@ -21,5 +21,23 @@ export function hasApiKeySet(config: Record<string, any>) {
     return false;
   }
 
+  // Azure OpenAI check - requires API key, endpoint, AND deployment name
+  if (
+    enabledProviders.includes("azure-openai") &&
+    (!apiKeys.azureOpenaiApiKey ||
+      !apiKeys.azureOpenaiEndpoint ||
+      !apiKeys.azureOpenaiDeploymentName)
+  ) {
+    return false;
+  }
+
+  // Azure Anthropic (AI Foundry) check - requires API key and endpoint
+  if (
+    enabledProviders.includes("azure-anthropic") &&
+    (!apiKeys.azureAnthropicApiKey || !apiKeys.azureAnthropicEndpoint)
+  ) {
+    return false;
+  }
+
   return true;
 }
